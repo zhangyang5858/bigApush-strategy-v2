@@ -1,0 +1,46 @@
+{
+  "signal_date": "2026-12-10",
+  "same_close": {
+    "date": "2026-12-10",
+    "baseline": {
+      "signals": 3,
+      "observed": 3,
+      "win_rate_pct": 66.67,
+      "average_return_pct": 2.4858,
+      "stocks": [
+        {
+          "code": "600114",
+          "name": "东睦股份",
+          "push_price": 21.29,
+          "return_pct": -0.4227
+        },
+        {
+          "code": "002354",
+          "name": "天娱数科",
+          "push_price": 6.76,
+          "return_pct": 5.6213
+        },
+        {
+          "code": "002771",
+          "name": "真视通",
+          "push_price": 14.61,
+          "return_pct": 2.2587
+        }
+      ]
+    },
+    "shadow": {
+      "signals": 1,
+      "observed": 1,
+      "win_rate_pct": 100.0,
+      "average_return_pct": 2.2587,
+      "stocks": [
+        {
+          "code": "002771",
+          "name": "真视通",
+          "push_price": 14.61,
+          "return_pct": 2.2587
+        }
+      ]
+    }
+  }
+}
