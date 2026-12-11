@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-11",
+  "snapshot_time": "09:40:59",
+  "minute_cutoff": "09:40",
+  "official_push": [
+    {
+      "code": "600371",
+      "name": "万向德农",
+      "push_price": 13.97
+    },
+    {
+      "code": "603199",
+      "name": "九华旅游",
+      "push_price": 38.8
+    },
+    {
+      "code": "600882",
+      "name": "妙可蓝多",
+      "push_price": 22.8
+    }
+  ],
+  "baseline": [
+    {
+      "code": "600371",
+      "name": "万向德农",
+      "push_price": 13.97
+    },
+    {
+      "code": "603199",
+      "name": "九华旅游",
+      "push_price": 38.8
+    }
+  ],
+  "shadow": [],
+  "checked": [
+    {
+      "code": "600371",
+      "name": "万向德农",
+      "push_price": 13.97,
+      "passed": false
+    },
+    {
+      "code": "603199",
+      "name": "九华旅游",
+      "push_price": 38.8,
+      "passed": false
+    }
+  ],
+  "removed": [
+    "600371",
+    "603199"
+  ],
+  "added": [],
+  "missing_minute_data": []
+}
