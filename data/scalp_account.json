@@ -1,6 +1,6 @@
 {
   "initial_capital": 100000.0,
-  "total_assets": 104190.88,
+  "total_assets": 104076.88,
   "cash": 77647.88,
   "positions": [
     {
@@ -13,16 +13,16 @@
       "strategy_id": "S1",
       "strategy_tag": "S1 竞价首板 (开盘确认)",
       "buy_price": 13.97,
-      "current_price": 13.97,
+      "current_price": 13.91,
       "open_price": 13.5,
       "stop_loss": 13.23,
       "shares": 1900,
       "cost_amount": 26549.9,
       "fee": 6.9,
-      "unrealized_profit_pct": 0.0,
-      "unrealized_profit_amount": -6.9,
+      "unrealized_profit_pct": -0.43,
+      "unrealized_profit_amount": -120.9,
       "regime": "防守",
-      "market_value": 26543.0,
+      "market_value": 26429.0,
       "highest_price": 13.97,
       "max_profit_pct": 0.0,
       "is_zt": false
@@ -2538,10 +2538,10 @@
     }
   ],
   "created_at": "2026-09-18 00:00:00",
-  "updated_at": "2026-12-11 09:40:59",
-  "position_market_value": 26543.0,
-  "daily_profit": -2241.97,
-  "daily_return_pct": -2.11,
-  "total_profit": 4190.88,
-  "total_return_pct": 4.19
+  "updated_at": "2026-12-11 09:50:52",
+  "position_market_value": 26429.0,
+  "daily_profit": -2355.97,
+  "daily_return_pct": -2.21,
+  "total_profit": 4076.88,
+  "total_return_pct": 4.08
 }
