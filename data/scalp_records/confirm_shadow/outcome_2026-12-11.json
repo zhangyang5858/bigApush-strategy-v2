@@ -1,0 +1,33 @@
+{
+  "signal_date": "2026-12-11",
+  "same_close": {
+    "date": "2026-12-11",
+    "baseline": {
+      "signals": 2,
+      "observed": 2,
+      "win_rate_pct": 0.0,
+      "average_return_pct": -5.0997,
+      "stocks": [
+        {
+          "code": "600371",
+          "name": "万向德农",
+          "push_price": 13.97,
+          "return_pct": -7.1582
+        },
+        {
+          "code": "603199",
+          "name": "九华旅游",
+          "push_price": 38.8,
+          "return_pct": -3.0412
+        }
+      ]
+    },
+    "shadow": {
+      "signals": 0,
+      "observed": 0,
+      "win_rate_pct": null,
+      "average_return_pct": null,
+      "stocks": []
+    }
+  }
+}
