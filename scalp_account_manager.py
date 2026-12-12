@@ -21,49 +21,51 @@
 """
 import os
 import json
+import logging
+import shutil
+import tempfile
 from datetime import datetime
-from scalp_decision_engine import n, clamp, intraday_entry_block
+from scalp_decision_engine import n, clamp, intraday_entry_block, quote_price
 
 ACCOUNT_FILE = "data/scalp_account.json"
 INITIAL_CAPITAL = 100000.00
+MIN_ORDER_AMOUNT = float(os.getenv("MIN_ORDER_AMOUNT", "2000"))
 COMMISSION_RATE = 0.00025    # 佣金万2.5
 MIN_COMMISSION = 5.00        # 最低佣金5元
 STAMP_DUTY_RATE = 0.0005     # 卖出印花税千0.5
 TRANSFER_FEE_RATE = 0.00001  # 过户费十万分之1
 
 
+def new_account():
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return {
+        "initial_capital": INITIAL_CAPITAL,
+        "total_assets": INITIAL_CAPITAL,
+        "cash": INITIAL_CAPITAL,
+        "positions": [],
+        "closed_trades": [],
+        "daily_history": [],
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
 def ensure_account_exists():
-    """确保账户数据文件存在，若不存在则初始化 10 万元账户"""
-    os.makedirs(os.path.dirname(ACCOUNT_FILE), exist_ok=True)
-    if not os.path.exists(ACCOUNT_FILE):
-        init_account = {
-            "initial_capital": INITIAL_CAPITAL,
-            "total_assets": INITIAL_CAPITAL,
-            "cash": INITIAL_CAPITAL,
-            "positions": [],
-            "closed_trades": [],
-            "daily_history": [],
-            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        }
-        save_account(init_account)
-        return init_account
     try:
-        with open(ACCOUNT_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        init_account = {
-            "initial_capital": INITIAL_CAPITAL,
-            "total_assets": INITIAL_CAPITAL,
-            "cash": INITIAL_CAPITAL,
-            "positions": [],
-            "closed_trades": [],
-            "daily_history": [],
-            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        }
-        save_account(init_account)
-        return init_account
+        with open(ACCOUNT_FILE, encoding="utf-8") as f:
+            account = json.load(f)
+        if not isinstance(account, dict) or "cash" not in account or not isinstance(account.get("positions"), list):
+            raise ValueError("账户结构无效")
+        return account
+    except FileNotFoundError:
+        account = new_account()
+        save_account(account)
+        return account
+    except ValueError:
+        backup = f"{ACCOUNT_FILE}.corrupt.{datetime.now():%Y%m%d%H%M%S%f}"
+        shutil.copyfile(ACCOUNT_FILE, backup)
+        logging.error("账户损坏，已备份至 %s，终止运行", backup)
+        raise
 
 
 def load_account():
@@ -71,10 +73,19 @@ def load_account():
 
 
 def save_account(account_data):
-    os.makedirs(os.path.dirname(ACCOUNT_FILE), exist_ok=True)
+    directory = os.path.dirname(ACCOUNT_FILE) or "."
+    os.makedirs(directory, exist_ok=True)
     account_data["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    with open(ACCOUNT_FILE, "w", encoding="utf-8") as f:
-        json.dump(account_data, f, ensure_ascii=False, indent=2)
+    temp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
+    try:
+        with temp:
+            json.dump(account_data, temp, ensure_ascii=False, indent=2, allow_nan=False)
+            temp.flush()
+            os.fsync(temp.fileno())
+        os.replace(temp.name, ACCOUNT_FILE)
+    finally:
+        if os.path.exists(temp.name):
+            os.unlink(temp.name)
 
     # 自动同步至 SQLite 数据库
     try:
@@ -82,8 +93,8 @@ def save_account(account_data):
         sync_active_positions(account_data.get("positions", []))
         for trade in account_data.get("closed_trades", []):
             record_closed_trade(trade)
-    except Exception as e:
-        pass
+    except Exception as exc:
+        logging.error("账户 SQLite 同步失败 (%s)，JSON 已保存", type(exc).__name__)
 
 
 
@@ -130,8 +141,20 @@ def check_and_execute_sells(account, live_price_map, zt_set, stage="auction", to
         is_t_plus_1 = (buy_date < today_str)
 
         # 获取实时行情 (兼容东财原始字段与分析引擎标准化字段)
-        live_info = live_price_map.get(code, {})
-        cur_price = n(live_info.get("f2") or live_info.get("price") or pos.get("current_price") or buy_price)
+        live_info = (live_price_map or {}).get(code)
+        cur_price = quote_price(live_info, today_str)
+        if not cur_price:
+            pos["price_status"] = "MISSING_PRICE"
+            remaining_positions.append(pos)
+            sell_actions.append({
+                "code": code, "name": name, "action": "缺价，跳过交易",
+                "reason": "MISSING_PRICE", "is_executed": False,
+                "shares": shares, "buy_price": buy_price, "cur_price": None,
+                "profit_pct": None, "profit_amount": None, "is_t_plus_1": is_t_plus_1,
+            })
+            print(f"  [MISSING_PRICE] {code} 缺价，保留持仓")
+            continue
+        pos.pop("price_status", None)
         cur_chg = n(live_info.get("f3") if "f3" in live_info else (live_info.get("change") if "change" in live_info else 0.0))
         high_price = n(live_info.get("f15") or live_info.get("high") or cur_price)
         low_price = n(live_info.get("f16") or live_info.get("low") or cur_price)
@@ -429,7 +452,10 @@ STAGE_MAX_BUYS = {
 }
 
 
-def execute_stage_buys(account, pushed_stocks, stage="auction", today_str=None, max_positions=4, target_pos_ratio=0.25, max_stock_price=80.0, regime="中性"):
+def execute_stage_buys(
+    account, pushed_stocks, stage="auction", today_str=None, max_positions=4,
+    target_pos_ratio=0.25, max_stock_price=80.0, regime="中性", live_price_map=None,
+):
     """
     执行早盘新推荐标的的模拟买入建仓
     - P1: 大盘状态机与动态仓位管控 (Option B 温和平衡防守)
@@ -496,7 +522,13 @@ def execute_stage_buys(account, pushed_stocks, stage="auction", today_str=None, 
 
         code = str(stock.get("code") or "")
         name = stock.get("name") or ""
-        push_price = n(stock.get("push_price") or stock.get("price") or stock.get("open_price"))
+        if live_price_map is None:
+            # Direct callers may supply a normalized stage quote.
+            quote = dict(stock)
+            quote.setdefault("price", stock.get("push_price"))
+        else:
+            quote = live_price_map.get(code)
+        push_price = quote_price(quote, today_str)
         open_price = n(stock.get("open_price") or push_price)
         high_price = n(stock.get("high") or stock.get("highest_price") or push_price)
         stop_loss = n(stock.get("stop_loss") or (open_price * 0.98))
@@ -509,6 +541,7 @@ def execute_stage_buys(account, pushed_stocks, stage="auction", today_str=None, 
             print(f"  🚫 [同日回买拦截] {code} {name} 今日已执行卖出平仓，禁止同日二次回买")
             continue
         if push_price <= 0:
+            print(f"  [MISSING_PRICE] {code} 缺价，跳过买入")
             continue
         if (stock.get("is_zt") or stock.get("watch_only") or stock.get("hard_veto")
                 or stock.get("signal_stage") == "INVALIDATED"):
@@ -541,8 +574,13 @@ def execute_stage_buys(account, pushed_stocks, stage="auction", today_str=None, 
 
         # 计算拟分配买入资金
         target_buy_amount = min(account.get("total_assets", INITIAL_CAPITAL) * target_pos_ratio, account["cash"])
-        if target_buy_amount < 5000:  # 可用现金不足 5000 元不再建仓
+        if target_buy_amount < MIN_ORDER_AMOUNT:
+            print(f"  [MIN_ORDER_AMOUNT] {code} 预算 {target_buy_amount:.2f} 低于 {MIN_ORDER_AMOUNT:.2f}")
             break
+        lot_amount = push_price * 100
+        if lot_amount + calc_buy_fee(lot_amount) > account["cash"]:
+            print(f"  [LOT_UNAFFORDABLE] {code} 现金不足以支付一手及手续费")
+            continue
 
         # 计算买入股数 (向下取 100 股整数倍)
         raw_shares = int(target_buy_amount / (push_price * 100)) * 100
@@ -555,6 +593,7 @@ def execute_stage_buys(account, pushed_stocks, stage="auction", today_str=None, 
             raw_shares = candidate_shares
 
         if raw_shares < 100:
+            print(f"  [LOT_UNAFFORDABLE] {code} 一手超出仓位预算")
             continue
 
         gross_buy_amount = raw_shares * push_price
@@ -563,8 +602,6 @@ def execute_stage_buys(account, pushed_stocks, stage="auction", today_str=None, 
 
         if total_cost > account["cash"]:
             raw_shares -= 100
-            if raw_shares < 100:
-                continue
             gross_buy_amount = raw_shares * push_price
             buy_fee = calc_buy_fee(gross_buy_amount)
             total_cost = gross_buy_amount + buy_fee
@@ -627,8 +664,13 @@ def update_account_realtime_valuation(account, live_price_map, zt_set, today_str
         buy_price = n(pos.get("buy_price"))
         cost_amount = n(pos.get("cost_amount"))
 
-        live_info = live_price_map.get(code, {})
-        cur_price = n(live_info.get("f2") or live_info.get("price") or pos.get("current_price") or buy_price)
+        live_info = (live_price_map or {}).get(code)
+        cur_price = quote_price(live_info, today_str)
+        if not cur_price:
+            pos["price_status"] = "MISSING_PRICE"
+            pos_market_value += shares * (n(pos.get("current_price")) or buy_price)
+            continue
+        pos.pop("price_status", None)
         cur_chg = n(live_info.get("f3") if "f3" in live_info else (live_info.get("change") if "change" in live_info else 0.0))
         high_price = n(live_info.get("f15") or live_info.get("high") or cur_price)
 
@@ -664,7 +706,7 @@ def update_account_realtime_valuation(account, live_price_map, zt_set, today_str
     return account
 
 
-def settle_daily_account(account, live_price_map, zt_set, today_str=None):
+def settle_daily_account(account, live_price_map, zt_set, today_str=None, *, persist=True):
     """
     15:30 每日收盘账户结算
     - 更新当前所有持仓市值
@@ -682,8 +724,13 @@ def settle_daily_account(account, live_price_map, zt_set, today_str=None):
         buy_price = n(pos.get("buy_price"))
         cost_amount = n(pos.get("cost_amount"))
 
-        live_info = live_price_map.get(code, {})
-        close_price = n(live_info.get("f2") or live_info.get("price") or pos.get("current_price") or buy_price)
+        live_info = (live_price_map or {}).get(code)
+        close_price = quote_price(live_info, today_str, closing=True)
+        if not close_price:
+            pos["price_status"] = "MISSING_PRICE"
+            pos_market_value += shares * (n(pos.get("current_price")) or buy_price)
+            continue
+        pos.pop("price_status", None)
         cur_chg = n(live_info.get("f3") if "f3" in live_info else (live_info.get("change") if "change" in live_info else 0.0))
         high_price = n(live_info.get("f15") or live_info.get("high") or close_price)
         cur_market_val = shares * close_price
@@ -728,6 +775,11 @@ def settle_daily_account(account, live_price_map, zt_set, today_str=None):
         "position_count": len(account.get("positions", []))
     }
 
+    if any(p.get("price_status") == "MISSING_PRICE" for p in account.get("positions", [])):
+        history_entry["price_status"] = "MISSING_PRICE"
+    if not persist:
+        return history_entry
+
     # 替换当天已有记录或新增
     existing_idx = next((idx for idx, h in enumerate(account.get("daily_history", [])) if h.get("date") == today_str), None)
     if existing_idx is not None:
@@ -742,7 +794,7 @@ def settle_daily_account(account, live_price_map, zt_set, today_str=None):
         from scalp_trade_db import record_daily_settlement, export_trades_to_excel
         record_daily_settlement(history_entry)
         export_trades_to_excel()
-    except Exception:
-        pass
+    except Exception as exc:
+        logging.error("日结 SQLite 同步或报表导出失败 (%s)", type(exc).__name__)
 
     return history_entry

@@ -10,14 +10,15 @@
 """
 import os
 import json
+import logging
 import time
 from datetime import datetime
 from scalp_decision_engine import (
     load_market_pages, load_limit_pools, get_demo_stocks,
-    fmt_amount, n, clamp
+    fmt_amount, n, clamp, quote_price
 )
 from scalp_account_manager import (
-    load_account, save_account, settle_daily_account, INITIAL_CAPITAL
+    load_account, new_account, settle_daily_account, INITIAL_CAPITAL
 )
 
 REVIEW_CACHE_DIR = "data/scalp_records"
@@ -221,7 +222,7 @@ def generate_self_consistent_demo_records(date_str):
     }
 
 
-def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
+def evaluate_daily_scalp(date_str=None, is_demo=False, account=None, dry_run=False):
     """
     收盘复盘评估核心算法 (包含 10 万模拟盘结算与全时段全战法表现透视)
     """
@@ -229,7 +230,7 @@ def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
         date_str = datetime.now().strftime("%Y-%m-%d")
 
     if account is None:
-        account = load_account()
+        account = new_account() if is_demo or dry_run else load_account()
 
     # 获取收盘实时全市场数据
     if not is_demo:
@@ -242,7 +243,7 @@ def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
     price_map = {str(x.get("f12")): x for x in (raw_stocks or [])}
     zt_set = {str(x.get("c") or x.get("f12") or "") for x in (zt_pool or [])}
 
-    if not is_demo and date_str == datetime.now().strftime("%Y-%m-%d") and datetime.now().hour >= 15:
+    if not dry_run and not is_demo and date_str == datetime.now().strftime("%Y-%m-%d") and datetime.now().hour >= 15:
         try:
             from scalp_confirm_shadow import settle_shadow
             settle_shadow(date_str, price_map)
@@ -250,7 +251,9 @@ def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
             print(f"  ⚠️ 09:40 旁路影子结算失败: {exc}")
 
     # 1. 执行模拟账户收盘日结
-    settle_info = settle_daily_account(account, price_map, zt_set, today_str=date_str)
+    settle_info = settle_daily_account(
+        account, price_map, zt_set, today_str=date_str, persist=not (is_demo or dry_run)
+    )
 
     # 建立持仓匹配字典
     held_codes = {p["code"]: p for p in account.get("positions", [])}
@@ -261,6 +264,7 @@ def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
     evaluated_stages = {}
     all_evaluated_stocks = {}
     total_recs = 0
+    missing_codes = set()
     zt_success_count = 0
     total_intraday_profit = 0.0
     total_max_profit = 0.0
@@ -283,26 +287,25 @@ def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
                 name = item.get("name") or ""
                 push_price = n(item.get("push_price") or item.get("price") or item.get("open_price"))
                 open_price = n(item.get("open_price") or push_price)
-                pre_close = n(item.get("pre_close") or open_price)
                 stop_loss = n(item.get("stop_loss") or (open_price * 0.98))
                 strategy_tag = str(item.get("strategy_tag") or "🎯 综合短线")
                 is_zt_initial = bool(item.get("is_zt", False))
 
                 live_info = price_map.get(code)
-                if live_info:
-                    close_price = n(live_info.get("f2") or push_price)
-                    final_chg = n(live_info.get("f3"))
-                    high_price = n(live_info.get("f15")) or close_price
-                    low_price = n(live_info.get("f16")) or close_price
-                else:
-                    if is_zt_initial:
-                        close_price = round(pre_close * 1.10, 2)
-                        final_chg = 10.0
-                    else:
-                        close_price = round(push_price * 1.035, 2)
-                        final_chg = round((close_price / pre_close - 1) * 100, 2) if pre_close > 0 else 3.5
-                    high_price = round(close_price * 1.02, 2)
-                    low_price = min(open_price, close_price)
+                close_price = quote_price(live_info, date_str, closing=True)
+                if not close_price:
+                    missing_codes.add(code)
+                    eval_list.append({
+                        "code": code, "name": name, "strategy_tag": strategy_tag,
+                        "push_price": push_price, "close_price": None, "high_price": None,
+                        "final_chg": None, "intraday_profit": None, "max_profit": None,
+                        "is_closed_zt": None, "is_hit_stop_loss": None,
+                        "missing_price": True, "status_desc": "缺价",
+                    })
+                    continue
+                final_chg = n(live_info.get("f3"))
+                high_price = n(live_info.get("f15")) or close_price
+                low_price = n(live_info.get("f16")) or close_price
 
                 if push_price > 0:
                     intraday_profit = ((close_price - push_price) / push_price) * 100
@@ -404,31 +407,34 @@ def evaluate_daily_scalp(date_str=None, is_demo=False, account=None):
     win_rate = (win_count / total_recs * 100) if total_recs > 0 else 0.0
 
     # 刷新次日战法观察池 (S3回调与S4突破) 并缓存
-    try:
-        from strategy_four_pillars import build_observation_pools, save_observation_pools
-        pools = build_observation_pools(trade_date=date_str, is_demo=is_demo)
-        save_observation_pools(pools)
+    if not dry_run:
         try:
-            from scalp_trade_db import sync_observation_pools_to_db
-            sync_observation_pools_to_db(pools, target_date=date_str)
-        except Exception:
-            pass
-    except Exception as e:
-        print(f"  ⚠️ 生成次日战法观察池异常: {e}")
+            from strategy_four_pillars import build_observation_pools, save_observation_pools
+            pools = build_observation_pools(trade_date=date_str, is_demo=is_demo)
+            save_observation_pools(pools)
+            try:
+                from scalp_trade_db import sync_observation_pools_to_db
+                sync_observation_pools_to_db(pools, target_date=date_str)
+            except Exception as exc:
+                logging.error("观察池 SQLite 同步失败 (%s)", type(exc).__name__)
+        except Exception as exc:
+            logging.error("生成次日战法观察池异常 (%s)", type(exc).__name__)
 
+    all_missing = bool(missing_codes) and not total_recs
     return {
         "date": date_str,
         "account": account,
         "settle_info": settle_info,
         "metrics": {
             "total_picks": total_recs,
-            "win_rate": f"{win_rate:.1f}%",
+            "missing_count": len(missing_codes),
+            "win_rate": "缺价" if all_missing else f"{win_rate:.1f}%",
             "win_count": win_count,
             "zt_count": zt_success_count,
-            "zt_rate": f"{zt_rate:.1f}%",
-            "avg_intraday_profit": f"{avg_profit:+.2f}%",
-            "avg_max_profit": f"{avg_max_profit:+.2f}%",
-            "stop_loss_rate": f"{stop_loss_rate:.1f}%",
+            "zt_rate": "缺价" if all_missing else f"{zt_rate:.1f}%",
+            "avg_intraday_profit": "缺价" if all_missing else f"{avg_profit:+.2f}%",
+            "avg_max_profit": "缺价" if all_missing else f"{avg_max_profit:+.2f}%",
+            "stop_loss_rate": "缺价" if all_missing else f"{stop_loss_rate:.1f}%",
         },
         "strategy_stats": strategy_stats,
         "stages": evaluated_stages
@@ -470,6 +476,8 @@ def build_daily_review_card(review_data):
         f"{profit_color} **今日盈亏**: **{daily_profit:+,.2f}元 ({daily_ret:+.2f}%)** | 累计收益: **{total_profit:+,.2f}元 ({total_ret:+.2f}%)**\n"
         f"💵 **可用现金**: `￥{cash:,.2f}` | **持仓市值**: `￥{pos_val:,.2f}` (持仓 {len(account.get('positions', []))} 只)"
     )
+    if settle.get("price_status") == "MISSING_PRICE":
+        account_md += "\n持仓缺价，资产及盈亏按最近可用价格估算。"
     card["elements"].append({"tag": "div", "text": {"tag": "lark_md", "content": account_md}})
     card["elements"].append({"tag": "hr"})
 
@@ -478,6 +486,9 @@ def build_daily_review_card(review_data):
     if positions:
         pos_lines = ["📋 **【当前持仓明细与 T+1 处置状态】**"]
         for p in positions:
+            if p.get("price_status") == "MISSING_PRICE":
+                pos_lines.append(f"• **{p['code']} {p.get('name', '')}** 收盘缺价")
+                continue
             zt_badge = " 🏆[涨停]" if p.get("is_zt") else ""
             t_str = "🔒 今日建仓(T日锁定)" if p.get("buy_date") == date_str else "🔓 次日可卖(T+1)"
             stage_name = {"auction": "09:26竞价", "instant": "09:31秒板", "confirm": "09:38承接", "settle": "09:55定势", "afternoon": "14:30尾盘"}.get(p.get("buy_stage"), p.get("buy_stage", "早盘"))
@@ -500,6 +511,14 @@ def build_daily_review_card(review_data):
             )
         card["elements"].append({"tag": "div", "text": {"tag": "lark_md", "content": "\n".join(closed_lines)}})
         card["elements"].append({"tag": "hr"})
+
+    missing = [
+        f"• {stage['title']} · {stock['code']} {stock['name']} 收盘缺价"
+        for stage in stages.values() for stock in stage["stocks"] if stock.get("missing_price")
+    ]
+    if missing:
+        content = "收盘缺价，未计入统计\n" + "\n".join(missing)
+        card["elements"].append({"tag": "div", "text": {"tag": "lark_md", "content": content}})
 
     # 4. 全天策略核心战报与战法横向透视
     if metrics.get("total_picks", 0) > 0:
@@ -528,7 +547,9 @@ def build_daily_review_card(review_data):
 
         for stg_key, stg_info in stages.items():
             stg_title = f"⏰ **【{stg_info['title']}】**"
-            stocks = stg_info.get("stocks", [])
+            stocks = [s for s in stg_info.get("stocks", []) if not s.get("missing_price")]
+            if not stocks and stg_info.get("stocks"):
+                continue
 
             if not stocks:
                 card["elements"].append({"tag": "div", "text": {"tag": "lark_md", "content": f"{stg_title}\n> 该时段暂无推荐记录。"}})

@@ -16,8 +16,10 @@ from scalp_trade_db import (
 from strategy_four_pillars import load_observation_pools
 
 
-def test_e2e_full_day_four_strategies_pipeline():
+def test_e2e_full_day_four_strategies_pipeline(tmp_path, monkeypatch):
     """测试完整交易日5时段推送 + 收盘复盘全流程"""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("utils.feishu_notifier.FeishuNotifier.send_card", lambda self, card: True)
     stages = ["auction", "instant", "confirm", "settle", "afternoon"]
 
     # 1. 模拟全天5时段推送
@@ -28,6 +30,8 @@ def test_e2e_full_day_four_strategies_pipeline():
     # 2. 模拟 15:30 收盘复盘
     review_success = run_daily_review_push(is_demo=True, force=True)
     assert review_success is True, "收盘复盘执行失败"
+
+    assert not os.path.exists("data/scalp_account.json")
 
     # 3. 验证次日观察池文件已生成
     assert os.path.exists("data/observation_pools.json")

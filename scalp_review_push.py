@@ -33,7 +33,7 @@ def get_feishu_webhook():
     return DEFAULT_WEBHOOK
 
 
-def run_daily_review_push(is_demo=False, force=False):
+def run_daily_review_push(is_demo=False, force=False, dry_run=False):
     today_str = datetime.now().strftime("%Y-%m-%d")
     print(f"🚀 开始执行短线决策每日收盘复盘推送 - {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
@@ -47,12 +47,14 @@ def run_daily_review_push(is_demo=False, force=False):
             return True
 
     print("  📊 正在拉取全天推送记录与收盘数据执行胜率评估...")
-    review_data = evaluate_daily_scalp(date_str=today_str, is_demo=is_demo)
+    review_data = evaluate_daily_scalp(date_str=today_str, is_demo=is_demo, dry_run=dry_run)
     if not review_data:
         print("  ⚠️ 今日无短线推送记录，跳过复盘。")
         return True
 
     card_json = build_daily_review_card(review_data)
+    if dry_run:
+        return True
 
     webhook_url = get_feishu_webhook()
     notifier = FeishuNotifier(webhook_url)
@@ -63,7 +65,7 @@ def run_daily_review_push(is_demo=False, force=False):
     # 同步日结数据到 SQLite 数据库并导出多 Sheet Excel 报表
     try:
         from scalp_trade_db import record_daily_settlement, export_trades_to_excel
-        if review_data.get("settle_info"):
+        if not is_demo and review_data.get("settle_info"):
             record_daily_settlement(review_data["settle_info"])
         excel_file = export_trades_to_excel()
         print(f"  📊 收盘战报 Excel 报表已生成: {excel_file}")
@@ -83,10 +85,11 @@ def run_daily_review_push(is_demo=False, force=False):
 def main():
     parser = argparse.ArgumentParser(description="短线决策每日收盘复盘推送脚本")
     parser.add_argument("--demo", action="store_true", help="使用演示模拟数据运行（非交易日测试）")
+    parser.add_argument("--dry-run", action="store_true", help="试运行，不写入账户或发送推送")
     parser.add_argument("--force", action="store_true", help="忽略交易日判断强制执行")
 
     args = parser.parse_args()
-    success = run_daily_review_push(is_demo=args.demo, force=args.force)
+    success = run_daily_review_push(is_demo=args.demo, force=args.force, dry_run=args.dry_run)
     sys.exit(0 if success else 1)
 
 

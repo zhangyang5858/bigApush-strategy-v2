@@ -10,7 +10,7 @@
 import math
 import time
 import requests
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 EM_HOSTS = [
     "https://push2dycalc.eastmoney.com",
@@ -18,7 +18,7 @@ EM_HOSTS = [
     "https://82.push2.eastmoney.com"
 ]
 EM_POOL_URL = "https://push2ex.eastmoney.com"
-FIELDS = "f2,f3,f5,f6,f8,f10,f12,f14,f15,f16,f17,f18,f20,f21,f31,f32,f33,f34,f35,f36,f37,f38,f39,f40,f62,f100"
+FIELDS = "f2,f3,f5,f6,f8,f10,f12,f14,f15,f16,f17,f18,f20,f21,f31,f32,f33,f34,f35,f36,f37,f38,f39,f40,f62,f100,f124"
 
 from strategy_four_pillars import (
     detect_s1_auction_first_board,
@@ -53,13 +53,40 @@ def fmt_amount(v):
     return f"{v:.0f}"
 
 
-def load_market_pages(max_pages=12, timeout=9):
+def quote_price(quote, trade_date, *, closing=False):
+    """Validate raw or normalized quotes. Eastmoney f124 is UNIX time."""
+    if not isinstance(quote, dict) or quote.get("stale") or quote.get("is_stale"):
+        return 0.0
+    date = quote.get("quote_date") or quote.get("trade_date")
+    if date and str(date)[:10].replace("-", "") != trade_date.replace("-", ""):
+        return 0.0
+    if "f124" in quote:
+        china = timezone(timedelta(hours=8))
+        try:
+            stamp = datetime.fromtimestamp(float(quote["f124"]), china)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return 0.0
+        if stamp.date().isoformat() != trade_date:
+            return 0.0
+        if closing and stamp.hour < 15:
+            return 0.0
+        now = datetime.now(china)
+        if not closing and now.date() == stamp.date() and now - stamp > timedelta(minutes=5):
+            return 0.0
+    value = quote.get("f2", quote.get("price"))
+    return 0.0 if isinstance(value, bool) else max(0.0, n(value))
+
+
+def load_market_pages(max_pages=None, timeout=9):
     """拉取东财全市场行情数据（支持多域名容灾与 f62 主力净流入）"""
-    all_stocks = []
     headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://quote.eastmoney.com/"}
     for host in EM_HOSTS:
         try:
-            for p in range(1, max_pages + 1):
+            stocks = {}
+            fetched = 0
+            total = None
+            p = 1
+            while max_pages is None or p <= max_pages:
                 url = f"{host}/api/qt/clist/get"
                 params = {
                     "fs": "m:0+t:6,m:0+t:13,m:0+t:80,m:1+t:2,m:1+t:23",
@@ -75,17 +102,30 @@ def load_market_pages(max_pages=12, timeout=9):
                     "_": str(int(time.time() * 1000)),
                 }
                 resp = requests.get(url, params=params, headers=headers, timeout=timeout)
-                data = resp.json().get("data", {}).get("diff", [])
-                if not data:
+                resp.raise_for_status()
+                data = resp.json()["data"]
+                rows = data["diff"]
+                if total is None and data.get("total") is not None:
+                    total = int(data["total"])
+                if not rows:
+                    if stocks and total is None:
+                        return list(stocks.values())
                     break
-                all_stocks.extend(data)
-                if len(data) < 500:
-                    break
-            if all_stocks:
-                return all_stocks
-        except Exception:
+                for row in rows:
+                    if row.get("f12"):
+                        stocks[str(row["f12"])] = row
+                fetched += len(rows)
+                if total is not None:
+                    if fetched >= total:
+                        return list(stocks.values())
+                elif len(rows) < 500 or p >= 12:
+                    return list(stocks.values())
+                p += 1
+            if max_pages and p > max_pages and stocks:
+                return list(stocks.values())
+        except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError, OSError):
             continue
-    return all_stocks
+    return []
 
 
 def load_limit_pools():
@@ -1019,6 +1059,9 @@ def build_scalp_feishu_card_v2(analysis_res, stage="auction", pushed_stocks=None
             name = sa["name"]
             action = sa["action"]
             reason = sa["reason"]
+            if reason == "MISSING_PRICE":
+                sell_lines.append(f"• **{code} {name}** 缺价，跳过交易")
+                continue
             shares = sa["shares"]
             cur_p = sa["cur_price"]
             buy_p = sa["buy_price"]

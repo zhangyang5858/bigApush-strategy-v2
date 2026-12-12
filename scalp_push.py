@@ -16,7 +16,7 @@ from scalp_decision_engine import (
     analyze_scalp_market_v2, build_scalp_feishu_card_v2, get_stage_pushed_stocks
 )
 from scalp_account_manager import (
-    load_account, save_account, check_and_execute_sells, execute_stage_buys,
+    load_account, new_account, save_account, check_and_execute_sells, execute_stage_buys,
     update_account_realtime_valuation
 )
 from utils.trade_date_utils import is_trading_day
@@ -62,7 +62,7 @@ STAGE_TIME_WINDOWS = {
 }
 
 
-def run_scalp_push(stage="auction", is_demo=False, force=False):
+def run_scalp_push(stage="auction", is_demo=False, force=False, dry_run=False):
     """
     执行短线决策台 V2 推送与 10万模拟账户联动
     stage: 'auction' (09:25:30) | 'instant' (09:31:00) | 'confirm' (09:40:00) | 'settle' (09:50:00) | 'afternoon' (14:30:00)
@@ -102,23 +102,28 @@ def run_scalp_push(stage="auction", is_demo=False, force=False):
     pushed_stocks = get_stage_pushed_stocks(res, stage=stage, eligible_for_shadow=eligible_for_shadow)
 
     # ── 1. 模拟账户操作：处理昨日持仓处置 (T+1 卖出/预警) ──
-    account = load_account()
-    raw_map = res.get("raw_price_map", {})
-    analyzed_map = {str(s["code"]): s for s in res.get("stocks", [])}
-    live_price_map = {**raw_map, **analyzed_map}
-    zt_set = res.get("zt_set") or {str(s["code"]) for s in res.get("stocks", []) if s.get("is_zt", False)}
+    account = new_account() if is_demo or dry_run else load_account()
+    live_price_map = res.get("raw_price_map") or {}
+    zt_set = set(res.get("zt_set") or ())
+    zt_set.update(str(s["code"]) for s in res.get("stocks", []) if s.get("is_zt"))
 
     sell_actions = check_and_execute_sells(account, live_price_map, zt_set, stage=stage, today_str=today_str)
 
     # ── 2. 模拟账户操作：今日推荐新标的模拟分仓买入 ──
     regime = res.get("regime", "中性")
-    buy_records = execute_stage_buys(account, pushed_stocks, stage=stage, today_str=today_str, regime=regime)
+    buy_records = execute_stage_buys(
+        account, pushed_stocks, stage=stage, today_str=today_str, regime=regime,
+        live_price_map=live_price_map,
+    )
 
     # ── 3. 盘中盯市资产重估：实时计算持仓市值、总资产、今日盈亏与累计收益 ──
     account = update_account_realtime_valuation(account, live_price_map, zt_set, today_str=today_str)
 
     # 保存账户最新状态
-    save_account(account)
+    if dry_run:
+        return True
+    if not is_demo:
+        save_account(account)
 
     # 保存阶段推送记录以供收盘 15:30 自动复盘及 SQLite 存档
     try:
@@ -188,10 +193,11 @@ def main():
     parser.add_argument("--stage", choices=["auction", "instant", "confirm", "settle", "afternoon"], default="auction",
                         help="推送阶段: auction(09:25:30 竞价首板), instant(09:31:00 极速秒板), confirm(09:40:00 弱转强反包), settle(09:50:00 换手大龙回封), afternoon(14:30 尾盘备用观察)")
     parser.add_argument("--demo", action="store_true", help="使用演示模拟数据运行（非交易日测试）")
+    parser.add_argument("--dry-run", action="store_true", help="试运行，不写入账户或发送推送")
     parser.add_argument("--force", action="store_true", help="忽略交易日判断强制执行")
 
     args = parser.parse_args()
-    success = run_scalp_push(stage=args.stage, is_demo=args.demo, force=args.force)
+    success = run_scalp_push(stage=args.stage, is_demo=args.demo, force=args.force, dry_run=args.dry_run)
     sys.exit(0 if success else 1)
 
 

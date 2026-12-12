@@ -17,6 +17,11 @@ from scalp_trade_db import (
 )
 
 
+@pytest.fixture(autouse=True)
+def isolated_database(tmp_path, monkeypatch):
+    monkeypatch.setattr("scalp_trade_db.DB_PATH", str(tmp_path / "scalp_trading.db"))
+
+
 def test_init_db_and_schema_extension():
     """测试数据库初始化、四柱战法新增字段与观察池表创建"""
     init_db()

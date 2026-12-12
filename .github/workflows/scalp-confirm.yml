@@ -17,12 +17,19 @@ env:
 permissions:
   contents: write
 
+concurrency:
+  group: scalp-account-main
+  cancel-in-progress: false
+
 jobs:
   push-scalp-confirm:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -39,9 +46,17 @@ jobs:
             python scalp_push.py --stage confirm
           fi
       - name: Commit and push daily records
+        if: ${{ !inputs.demo }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main || true
           git add data/scalp_records/ data/scalp_account.json
-          git diff --staged --quiet || (git commit -m "chore(scalp): save 09:40 confirm push & account [skip ci]" && git push origin main)
+          if git diff --staged --quiet; then
+            exit 0
+          fi
+          git commit -m "chore(scalp): save 09:40 confirm push & account [skip ci]"
+          git pull --rebase origin main || {
+            echo "::error::Account rebase failed. Push aborted."
+            exit 1
+          }
+          git push origin main

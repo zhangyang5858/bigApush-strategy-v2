@@ -9,12 +9,19 @@ env:
 permissions:
   contents: write
 
+concurrency:
+  group: scalp-account-main
+  cancel-in-progress: false
+
 jobs:
   push-scalp-review:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -28,6 +35,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main || true
           git add data/scalp_records/ data/scalp_account.json data/observation_pools.json
-          git diff --staged --quiet || (git commit -m "chore(scalp): save 15:30 review report & settled account [skip ci]" && git push origin main)
+          if git diff --staged --quiet; then
+            exit 0
+          fi
+          git commit -m "chore(scalp): save 15:30 review report & settled account [skip ci]"
+          git pull --rebase origin main || {
+            echo "::error::Account rebase failed. Push aborted."
+            exit 1
+          }
+          git push origin main
