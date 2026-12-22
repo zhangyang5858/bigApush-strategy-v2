@@ -1,6 +1,6 @@
 {
   "initial_capital": 100000.0,
-  "total_assets": 94529.66,
+  "total_assets": 93542.66,
   "cash": 70888.66,
   "positions": [
     {
@@ -13,16 +13,16 @@
       "strategy_id": "S1",
       "strategy_tag": "S1 竞价首板 (开盘确认)",
       "buy_price": 5.05,
-      "current_price": 5.03,
+      "current_price": 4.82,
       "open_price": 4.99,
       "stop_loss": 4.89,
       "shares": 4700,
       "cost_amount": 23741.17,
       "fee": 6.17,
-      "unrealized_profit_pct": -0.4,
-      "unrealized_profit_amount": -100.17,
+      "unrealized_profit_pct": -4.55,
+      "unrealized_profit_amount": -1087.17,
       "regime": "中性",
-      "market_value": 23641.0,
+      "market_value": 22654.0,
       "highest_price": 5.08,
       "max_profit_pct": 0.0,
       "is_zt": false
@@ -2911,13 +2911,24 @@
       "total_profit": -4548.88,
       "total_return_pct": -4.55,
       "position_count": 2
+    },
+    {
+      "date": "2026-12-22",
+      "total_assets": 93542.66,
+      "cash": 70888.66,
+      "position_market_value": 22654.0,
+      "daily_profit": -1908.46,
+      "daily_return_pct": -2.0,
+      "total_profit": -6457.34,
+      "total_return_pct": -6.46,
+      "position_count": 1
     }
   ],
   "created_at": "2026-09-18 00:00:00",
-  "updated_at": "2026-12-22 09:50:48",
-  "position_market_value": 23641.0,
-  "daily_profit": -921.46,
-  "daily_return_pct": -0.97,
-  "total_profit": -5470.34,
-  "total_return_pct": -5.47
+  "updated_at": "2026-12-22 15:31:12",
+  "position_market_value": 22654.0,
+  "daily_profit": -1908.46,
+  "daily_return_pct": -2.0,
+  "total_profit": -6457.34,
+  "total_return_pct": -6.46
 }

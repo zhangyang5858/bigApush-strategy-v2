@@ -1,0 +1,33 @@
+{
+  "signal_date": "2026-12-22",
+  "same_close": {
+    "date": "2026-12-22",
+    "baseline": {
+      "signals": 2,
+      "observed": 2,
+      "win_rate_pct": 0.0,
+      "average_return_pct": -2.649,
+      "stocks": [
+        {
+          "code": "600892",
+          "name": "大晟文化",
+          "push_price": 5.05,
+          "return_pct": -4.5545
+        },
+        {
+          "code": "603305",
+          "name": "旭升集团",
+          "push_price": 13.45,
+          "return_pct": -0.7435
+        }
+      ]
+    },
+    "shadow": {
+      "signals": 0,
+      "observed": 0,
+      "win_rate_pct": null,
+      "average_return_pct": null,
+      "stocks": []
+    }
+  }
+}
