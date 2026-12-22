@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-22",
+  "snapshot_time": "09:41:10",
+  "minute_cutoff": "09:40",
+  "official_push": [
+    {
+      "code": "600892",
+      "name": "大晟文化",
+      "push_price": 5.05
+    },
+    {
+      "code": "603305",
+      "name": "旭升集团",
+      "push_price": 13.45
+    },
+    {
+      "code": "002248",
+      "name": "华东数控",
+      "push_price": 10.77
+    }
+  ],
+  "baseline": [
+    {
+      "code": "600892",
+      "name": "大晟文化",
+      "push_price": 5.05
+    },
+    {
+      "code": "603305",
+      "name": "旭升集团",
+      "push_price": 13.45
+    }
+  ],
+  "shadow": [],
+  "checked": [
+    {
+      "code": "600892",
+      "name": "大晟文化",
+      "push_price": 5.05,
+      "passed": null
+    },
+    {
+      "code": "603305",
+      "name": "旭升集团",
+      "push_price": 13.45,
+      "passed": null
+    }
+  ],
+  "removed": [
+    "600892",
+    "603305"
+  ],
+  "added": [],
+  "missing_minute_data": [
+    "600892",
+    "603305"
+  ]
+}
