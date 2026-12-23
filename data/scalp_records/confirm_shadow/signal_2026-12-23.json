@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-23",
+  "snapshot_time": "09:41:02",
+  "minute_cutoff": "09:40",
+  "official_push": [
+    {
+      "code": "002086",
+      "name": "东方海洋",
+      "push_price": 6.83
+    },
+    {
+      "code": "600467",
+      "name": "好当家",
+      "push_price": 3.22
+    },
+    {
+      "code": "002584",
+      "name": "西陇科学",
+      "push_price": 8.05
+    }
+  ],
+  "baseline": [],
+  "shadow": [],
+  "checked": [],
+  "removed": [],
+  "added": [],
+  "missing_minute_data": []
+}
