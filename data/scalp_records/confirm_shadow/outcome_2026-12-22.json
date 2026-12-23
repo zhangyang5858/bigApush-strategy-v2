@@ -29,5 +29,65 @@
       "average_return_pct": null,
       "stocks": []
     }
+  },
+  "next_open": {
+    "date": "2026-12-23",
+    "baseline": {
+      "signals": 2,
+      "observed": 2,
+      "win_rate_pct": 0.0,
+      "average_return_pct": -3.4043,
+      "stocks": [
+        {
+          "code": "600892",
+          "name": "大晟文化",
+          "push_price": 5.05,
+          "return_pct": -5.5446
+        },
+        {
+          "code": "603305",
+          "name": "旭升集团",
+          "push_price": 13.45,
+          "return_pct": -1.2639
+        }
+      ]
+    },
+    "shadow": {
+      "signals": 0,
+      "observed": 0,
+      "win_rate_pct": null,
+      "average_return_pct": null,
+      "stocks": []
+    }
+  },
+  "next_close": {
+    "date": "2026-12-23",
+    "baseline": {
+      "signals": 2,
+      "observed": 2,
+      "win_rate_pct": 0.0,
+      "average_return_pct": -5.2376,
+      "stocks": [
+        {
+          "code": "600892",
+          "name": "大晟文化",
+          "push_price": 5.05,
+          "return_pct": -6.5347
+        },
+        {
+          "code": "603305",
+          "name": "旭升集团",
+          "push_price": 13.45,
+          "return_pct": -3.9405
+        }
+      ]
+    },
+    "shadow": {
+      "signals": 0,
+      "observed": 0,
+      "win_rate_pct": null,
+      "average_return_pct": null,
+      "stocks": []
+    }
   }
 }
