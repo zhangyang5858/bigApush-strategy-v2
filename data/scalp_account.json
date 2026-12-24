@@ -3003,10 +3003,21 @@
       "total_profit": -7898.76,
       "total_return_pct": -7.9,
       "position_count": 2
+    },
+    {
+      "date": "2026-12-24",
+      "total_assets": 92723.59,
+      "cash": 67397.59,
+      "position_market_value": 25326.0,
+      "daily_profit": 622.35,
+      "daily_return_pct": 0.68,
+      "total_profit": -7276.41,
+      "total_return_pct": -7.28,
+      "position_count": 1
     }
   ],
   "created_at": "2026-09-18 00:00:00",
-  "updated_at": "2026-12-24 09:50:51",
+  "updated_at": "2026-12-24 15:31:00",
   "position_market_value": 25326.0,
   "daily_profit": 622.35,
   "daily_return_pct": 0.68,
