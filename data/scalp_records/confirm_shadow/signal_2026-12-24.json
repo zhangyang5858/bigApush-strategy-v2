@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-24",
+  "snapshot_time": "09:41:00",
+  "minute_cutoff": "09:40",
+  "official_push": [
+    {
+      "code": "002139",
+      "name": "拓邦股份",
+      "push_price": 12.61
+    },
+    {
+      "code": "603997",
+      "name": "继峰股份",
+      "push_price": 12.01
+    },
+    {
+      "code": "003029",
+      "name": "吉大正元",
+      "push_price": 23.3
+    }
+  ],
+  "baseline": [],
+  "shadow": [],
+  "checked": [],
+  "removed": [],
+  "added": [],
+  "missing_minute_data": []
+}
