@@ -1,7 +1,7 @@
 {
   "initial_capital": 100000.0,
-  "total_assets": 92723.59,
-  "cash": 67397.59,
+  "total_assets": 93977.28,
+  "cash": 43136.28,
   "positions": [
     {
       "code": "603122",
@@ -13,20 +13,46 @@
       "strategy_id": "S1",
       "strategy_tag": "S1 竞价首板 (竞价入选)",
       "buy_price": 11.31,
-      "current_price": 12.06,
+      "current_price": 12.66,
       "open_price": 11.31,
       "stop_loss": 11.37,
       "shares": 2100,
       "cost_amount": 23757.18,
       "fee": 6.18,
-      "unrealized_profit_pct": 6.63,
-      "unrealized_profit_amount": 1568.82,
+      "unrealized_profit_pct": 11.94,
+      "unrealized_profit_amount": 2828.82,
       "regime": "中性",
-      "market_value": 25326.0,
-      "highest_price": 12.06,
-      "max_profit_pct": 6.63,
-      "is_zt": true,
-      "is_breakeven_locked": true
+      "market_value": 26586.0,
+      "highest_price": 12.66,
+      "max_profit_pct": 11.94,
+      "is_zt": false,
+      "is_breakeven_locked": true,
+      "pre_market_stop": false,
+      "observe_rebound": false
+    },
+    {
+      "code": "002903",
+      "name": "宇环数控",
+      "sector": "通用设备",
+      "buy_date": "2026-12-25",
+      "buy_time": "09:26:48",
+      "buy_stage": "auction",
+      "strategy_id": "S1",
+      "strategy_tag": "S1 竞价首板 (竞价入选)",
+      "buy_price": 22.05,
+      "current_price": 22.05,
+      "open_price": 22.05,
+      "stop_loss": 21.61,
+      "shares": 1100,
+      "cost_amount": 24261.31,
+      "fee": 6.31,
+      "unrealized_profit_pct": 0.0,
+      "unrealized_profit_amount": -6.31,
+      "regime": "防守",
+      "market_value": 24255.0,
+      "highest_price": 22.05,
+      "max_profit_pct": 0.0,
+      "is_zt": false
     }
   ],
   "closed_trades": [
@@ -3017,10 +3043,10 @@
     }
   ],
   "created_at": "2026-09-18 00:00:00",
-  "updated_at": "2026-12-24 15:31:00",
-  "position_market_value": 25326.0,
-  "daily_profit": 622.35,
-  "daily_return_pct": 0.68,
-  "total_profit": -7276.41,
-  "total_return_pct": -7.28
+  "updated_at": "2026-12-25 09:26:48",
+  "position_market_value": 50841.0,
+  "daily_profit": 1253.69,
+  "daily_return_pct": 1.35,
+  "total_profit": -6022.72,
+  "total_return_pct": -6.02
 }
