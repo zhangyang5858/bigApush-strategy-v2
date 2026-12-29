@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-29",
+  "time": "09:26:50",
+  "stage": "auction",
+  "regime": "退潮防守",
+  "stocks": [
+    {
+      "code": "000721",
+      "name": "西安饮食",
+      "push_time": "09:26:50",
+      "stage": "auction",
+      "strategy_tag": "S1 竞价首板 (竞价入选)",
+      "push_price": 8.26,
+      "open_price": 8.26,
+      "pre_close": 7.88,
+      "stop_loss": 8.09,
+      "grade": "B",
+      "score": 61.3,
+      "is_zt": false,
+      "is_leader": false,
+      "sector": "酒店餐饮",
+      "watch_only": true,
+      "entry_block_reason": "退潮防守暂停开仓",
+      "vol_ratio": 4.75,
+      "net_flow": 0.0,
+      "traded_vwap": 8.26
+    },
+    {
+      "code": "002579",
+      "name": "中京电子",
+      "push_time": "09:26:50",
+      "stage": "auction",
+      "strategy_tag": "🎯 综合短线先锋",
+      "push_price": 14.0,
+      "open_price": 14.0,
+      "pre_close": 13.94,
+      "stop_loss": 13.45,
+      "grade": "B",
+      "score": 60.9,
+      "is_zt": false,
+      "is_leader": false,
+      "sector": "元件",
+      "watch_only": true,
+      "entry_block_reason": "退潮防守暂停开仓",
+      "vol_ratio": 5.92,
+      "net_flow": 0.0,
+      "traded_vwap": 14.0
+    }
+  ]
+}
