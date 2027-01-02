@@ -444,10 +444,10 @@ def check_and_execute_sells(account, live_price_map, zt_set, stage="auction", to
 
 
 STAGE_MAX_BUYS = {
-    "auction": 1,   # 09:25:30 竞价阶段：严格限购 1 只（探针试错，仓位上限 25%，防大额诱多）
-    "instant": 2,   # 09:31:00 极速秒板：主力进攻打板时段（限购 1~2 只）
-    "confirm": 1,   # 09:40:00 弱转强反包：分歧转一致冲板，限购 1 只
-    "settle": 1,    # 09:50:00 换手大龙回封：换手真龙确认收官，限购 1 只
+    "auction": 1,   # 09:25:30 竞价阶段：严格限购 1 只（探针试错，防大额诱多）
+    "instant": 1,   # 09:31:00 极速秒板：2027-01-02 收紧为 1 只精锐，严控回撤
+    "confirm": 0,   # 09:40:00 弱转强反包：2027-01-02 停买（12月亏-3956元，仅留飞书观察）
+    "settle": 0,    # 09:50:00 换手大龙回封：2027-01-02 停买（12月0胜亏-4383元，仅留飞书观察）
     "afternoon": 0  # 尾盘超短彻底关闭，仅盯盘不买
 }
 
@@ -458,13 +458,11 @@ def execute_stage_buys(
 ):
     """
     执行早盘新推荐标的的模拟买入建仓
-    - P1: 大盘状态机与动态仓位管控 (Option B 温和平衡防守)
-      * 进攻: 上限 4 只 (100% 满仓博弈)
-      * 中性: 上限 3 只 (75% 仓位，保留 25% 现金防御)
+    - P1: 大盘状态机与动态仓位管控（2027-01-02 止血减频版）
+      * 进攻/中性: 上限 3 只 (75% 仓位，杜绝满仓追高潮回撤)
       * 防守: 上限 2 只 (50% 仓位，强制保留 50% 现金避险)
-    - P2: 时段配额与买入门槛再平衡
-      * 09:31 按开盘承接、量比及分档净流入检查，09:40 检查开盘价与真实成交均价承接
-      * 观察候选不参与开仓，09:40 防守期配额 1 只
+      * 退潮防守: 上限 0 只 (强制空仓刹车)
+    - 行业分散风控: 持仓中同一申万行业最多 1 只，防退潮同题材连环核按钮
     - target_pos_ratio: 单只标的分配总资产的 25%（约 2.5 万元）
     - max_stock_price: 10万小资金单价过滤门槛 (默认 80 元)，避免单手过大造成资金闲置
     """
@@ -473,7 +471,7 @@ def execute_stage_buys(
 
     # 1. 大盘状态机动态持仓上限 (P1)
     if regime == "进攻":
-        effective_max_positions = min(max_positions, 4)
+        effective_max_positions = min(max_positions, 3)
     elif regime == "退潮防守":
         effective_max_positions = 0
     elif regime == "防守":
@@ -485,15 +483,20 @@ def execute_stage_buys(
         print("  🛑 [退潮期强制刹车] 当前全市场处于退潮防守期(跌停扩大/冰点)，系统强制空仓，暂停一切新开仓。")
         return []
 
-    # 2. 时段配额动态调整 (P2)
-    stage_limit = STAGE_MAX_BUYS.get(stage, 2)
-    if regime == "防守" and stage == "confirm":
-        stage_limit = 1  # 防守期开盘承接降为 1 只
+    # 2. 时段配额动态调整
+    stage_limit = STAGE_MAX_BUYS.get(stage, 0)
+    if stage_limit <= 0:
+        return []
 
     # 3. 阶段质量门槛校准 (适配未封板标的真实得分分布，避免 86 分虚高门槛误杀冲板真龙)
     min_confirm_score = 68.0 if regime == "防守" else 65.0 if regime == "中性" else 60.0
 
     existing_codes = {p["code"] for p in account.get("positions", [])}
+    # 行业集中度风控：收集有效持仓（不含开盘必卖抢跑旧仓）中的板块，同行业最多持 1 只
+    existing_sectors = {
+        p.get("sector") for p in account.get("positions", [])
+        if not p.get("pre_market_stop") and p.get("sector") and p.get("sector") not in ["其他", "--", ""]
+    }
     # 同日已卖出标的冷却池：禁止当天卖出后又在后续时段买回同一只弱势票
     sold_today_codes = {
         str(c.get("code") or "")
@@ -550,6 +553,12 @@ def execute_stage_buys(
         # 【防核按钮风控】：超短系统全面剔除 300/301(创业板) 与 688(科创板) 20cm 个股，仅做 60/00 主板
         if code.startswith(("300", "301", "688", "8", "4")):
             print(f"  🛡️ [20cm风控拦截] {code} {name} 为创业板/科创板/北交所标的，超短系统强制禁买以规避次日核按钮风险。")
+            continue
+
+        # 行业分散风控：同一行业最多持 1 只，防止高潮日买进同题材次日退潮连环核按钮
+        sector = str(stock.get("sector") or "其他")
+        if sector not in ["其他", "--", ""] and sector in existing_sectors:
+            print(f"  🛡️ [行业分散风控] {code} {name} 属于【{sector}】板块，当前持仓已有同板块标的，跳过以避免退潮期连环核按钮")
             continue
 
         # 盘中冲高回落过滤器 (防止 09:38/09:55 买进冲板失败掉队的回落股，如 2026-10-09 龙蟠科技)
@@ -630,6 +639,8 @@ def execute_stage_buys(
         }
         account["positions"].append(pos_entry)
         existing_codes.add(code)
+        if sector not in ["其他", "--", ""]:
+            existing_sectors.add(sector)
 
         buy_records.append({
             "code": code,

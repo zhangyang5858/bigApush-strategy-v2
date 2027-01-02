@@ -316,5 +316,6 @@ def test_confirm_prefers_funded_above_vwap_and_fills_watch_slots_without_vetoes(
     assert [s["code"] for s in pushed] == ["600001", "600002", "600003"]
     assert [s["watch_only"] for s in pushed] == [False, True, True]
     account = {"cash": 100000, "total_assets": 100000, "positions": [], "closed_trades": []}
-    assert not execute_stage_buys(account, pushed[1:], "confirm", today_str="2026-11-26", regime="防守")
-    assert execute_stage_buys(account, pushed, "confirm", today_str="2026-11-26", regime="防守")[0]["code"] == "600001"
+    # 2027-01-02 止血减频：confirm/settle 模拟盘配额归零，仅保留飞书观察
+    assert not execute_stage_buys(account, pushed, "confirm", today_str="2026-11-26", regime="防守")
+    assert not execute_stage_buys(account, pushed, "settle", today_str="2026-11-26", regime="进攻")

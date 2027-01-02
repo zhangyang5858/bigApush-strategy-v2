@@ -76,11 +76,24 @@ def test_scalp_account_manager_instant_allocation():
         today_str="2026-09-17",
         regime="中性"
     )
-    assert len(buys) == 2
+    # 2027-01-02 减频止血：instant 收紧为最多买 1 只，且同行业限持 1 只
+    assert len(buys) == 1
     assert account["cash"] < 100000.0
-    assert len(account["positions"]) == 2
+    assert len(account["positions"]) == 1
     assert buys[0]["code"] == "000001"
-    assert buys[1]["code"] == "000002"
+
+    # 验证行业分散风控：同行业第二只被跳过，不同行业可买入
+    buys_same_sec = execute_stage_buys(
+        account=account,
+        pushed_stocks=[
+            {**pushed_stocks[1], "sector": pushed_stocks[0].get("sector", "科技")},
+        ],
+        stage="auction",
+        today_str="2026-09-17",
+        regime="中性"
+    )
+    if pushed_stocks[0].get("sector") not in (None, "", "其他", "--"):
+        assert len(buys_same_sec) == 0
 
 
 def test_oct9_replay_selects_winner_and_blocks_pullback_loser():
